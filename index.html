@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Pulse — Sentiment Analysis</title>
+<style>
+  :root{
+    --bg:#0e0b0a; --surface:#16110f; --card:#1c1714; --border:#2a2320;
+    --text:#f4ece4; --muted:#9a8c80;
+    --primary:#ff6a4d; --accent:#e8b86a; --positive:#7bd389; --negative:#ff5c7a;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em;text-transform:uppercase;font-size:11px;color:var(--muted)}
+  main{max-width:980px;margin:0 auto;padding:48px 24px 80px}
+  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:48px}
+  .logo{font-weight:800;font-size:22px;letter-spacing:-.02em}
+  .logo span{color:var(--primary)}
+  h1{font-size:clamp(38px,6vw,68px);line-height:1.02;letter-spacing:-.03em;margin:0 0 18px;font-weight:800}
+  h1 em{font-style:normal;color:var(--primary)}
+  .lede{color:var(--muted);max-width:60ch;font-size:17px;line-height:1.55;margin:0 0 32px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:22px}
+  textarea{width:100%;min-height:170px;resize:vertical;background:var(--surface);color:var(--text);
+    border:1px solid var(--border);border-radius:10px;padding:14px;font:inherit;font-size:15px;line-height:1.5;outline:none}
+  textarea:focus{border-color:var(--primary)}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px}
+  .samples{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{background:transparent;border:1px solid var(--border);color:var(--muted);padding:8px 12px;border-radius:999px;font-size:12px;cursor:pointer;transition:.15s}
+  .chip:hover{color:var(--text);border-color:var(--primary)}
+  .btn{background:var(--primary);color:#1a0f0a;border:none;padding:12px 22px;border-radius:10px;font-weight:700;cursor:pointer;font-size:14px;letter-spacing:.02em}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .count{color:var(--muted);font-size:12px}
+  .result{margin-top:28px;opacity:0;transform:translateY(8px);transition:opacity .4s,transform .4s}
+  .result.show{opacity:1;transform:none}
+  .verdict{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:6px}
+  .label{font-size:34px;font-weight:800;letter-spacing:-.02em}
+  .label.positive{color:var(--positive)}
+  .label.negative{color:var(--negative)}
+  .label.neutral{color:var(--accent)}
+  .score{color:var(--muted);font-size:14px}
+  .summary{color:var(--text);font-size:16px;line-height:1.55;margin:10px 0 18px}
+  .bar{height:8px;background:var(--surface);border-radius:999px;overflow:hidden;margin:14px 0 22px}
+  .bar > div{height:100%;width:0;transition:width .8s cubic-bezier(.2,.7,.2,1);border-radius:999px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:640px){.grid{grid-template-columns:1fr}}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+  .panel h3{margin:0 0 12px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .emo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0}
+  .emo .n{font-size:13px}
+  .emo .v{flex:1;margin:0 10px;height:6px;background:#241c19;border-radius:999px;overflow:hidden}
+  .emo .v > div{height:100%;background:linear-gradient(90deg,var(--accent),var(--primary));width:0;transition:width .8s}
+  .emo .p{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;min-width:34px;text-align:right}
+  .tags{display:flex;flex-wrap:wrap;gap:6px}
+  .tag{background:#241c19;border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:999px;font-size:12px}
+  footer{margin-top:64px;border-top:1px solid var(--border);padding-top:18px;display:flex;justify-content:center}
+  .empty{color:var(--muted);text-align:center;padding:30px;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">Pulse<span>.</span></div>
+    <div class="mono">Sentiment Engine</div>
+  </header>
+
+  <h1>Read the <em>emotional pulse</em><br/>of any piece of text.</h1>
+  <p class="lede">Paste a review, a message, a paragraph — Pulse measures polarity, intensity and the emotional spectrum running underneath the words. Runs entirely in your browser. No installs. No API keys.</p>
+
+  <section class="card">
+    <textarea id="input" placeholder="Paste text here — a tweet, a review, an email, a paragraph…"></textarea>
+    <div class="row">
+      <div class="samples">
+        <button class="chip" data-sample="positive">Try positive</button>
+        <button class="chip" data-sample="negative">Try negative</button>
+        <button class="chip" data-sample="mixed">Try mixed</button>
+      </div>
+      <div style="display:flex;gap:14px;align-items:center">
+        <span class="count" id="count">0 / 5000</span>
+        <button class="btn" id="analyze">Analyze</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="result card" id="result" style="display:none">
+    <div class="verdict">
+      <span class="label" id="label">—</span>
+      <span class="score" id="score"></span>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+    <p class="summary" id="summary"></p>
+    <div class="grid">
+      <div class="panel">
+        <h3>Emotional spectrum</h3>
+        <div id="emotions"></div>
+      </div>
+      <div class="panel">
+        <h3>Key phrases</h3>
+        <div class="tags" id="phrases"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer><div class="mono">Pinnacle Labs · Internship 2026</div></footer>
+</main>
+
+<script>
+/* ---------- Lexicon (AFINN-inspired, trimmed) ---------- */
+const LEX = {
+  // strong positive
+  amazing:4,awesome:4,fantastic:4,excellent:4,outstanding:4,brilliant:4,perfect:4,love:4,loved:4,wonderful:4,superb:4,delightful:3,
+  great:3,good:2,nice:2,happy:3,glad:2,enjoy:3,enjoyed:3,best:3,better:2,beautiful:3,impressive:3,smooth:2,fast:2,easy:2,helpful:2,
+  recommend:3,recommended:3,thanks:2,thank:2,pleased:3,satisfied:3,positive:2,win:2,wins:2,winning:2,success:3,successful:3,
+  cool:2,fun:2,clean:2,solid:2,reliable:3,clear:2,exciting:3,amazing:4,grateful:3,joy:3,joyful:3,bliss:3,calm:2,inspired:3,
+  // strong negative
+  terrible:-4,awful:-4,horrible:-4,worst:-4,hate:-4,hated:-4,disgusting:-4,useless:-3,broken:-3,bug:-2,bugs:-2,buggy:-3,crash:-3,crashed:-3,
+  bad:-2,poor:-2,sad:-2,angry:-3,annoying:-3,annoyed:-2,frustrated:-3,frustrating:-3,disappointed:-3,disappointing:-3,confusing:-2,
+  slow:-2,laggy:-2,unresponsive:-3,fail:-3,failed:-3,failure:-3,problem:-2,problems:-2,issue:-1,issues:-2,error:-2,errors:-2,
+  boring:-2,dull:-2,weak:-2,ugly:-2,expensive:-1,cheap:-1,waste:-3,wasted:-3,scam:-4,fraud:-4,liar:-3,worse:-2,nightmare:-3,
+  hard:-1,difficult:-2,painful:-3,stupid:-3,worthless:-3,unhappy:-2,upset:-2,worried:-2,scared:-2,anxious:-2,afraid:-2,fear:-2,
+  // neutral-ish but emotional
+  okay:1,ok:1,fine:1,decent:1,interesting:1,curious:1,surprised:2,surprising:2,unexpected:1
+};
+const NEGATORS = new Set(["not","no","never","none","cannot","can't","cant","don't","dont","didn't","didnt","isn't","isnt","wasn't","wasnt","won't","wont","without"]);
+const BOOSTERS = {very:1.5,really:1.4,extremely:1.8,super:1.5,incredibly:1.7,absolutely:1.6,totally:1.5,quite:1.2,somewhat:.7,slightly:.6,barely:.5};
+const STOP = new Set("a an the and or but if then so for of to in on at by with from is are was were be been being have has had do does did this that these those it its as i you he she we they me him her them my your our their".split(" "));
+
+const EMO_LEX = {
+  joy:["love","loved","happy","joy","joyful","glad","delighted","delightful","wonderful","amazing","fantastic","awesome","enjoy","enjoyed","fun","great","excited","exciting","bliss"],
+  trust:["reliable","trust","honest","safe","secure","solid","recommend","recommended","helpful","support","supported"],
+  anger:["angry","furious","mad","hate","hated","annoyed","annoying","frustrated","frustrating","upset"],
+  sadness:["sad","unhappy","disappointed","disappointing","sorry","cry","crying","lonely","depressed","miserable"],
+  fear:["scared","afraid","fear","worried","anxious","nervous","panic","terrified","nightmare"],
+  surprise:["surprised","surprising","unexpected","shocked","shocking","wow","amazing"],
+  disgust:["disgusting","gross","awful","horrible","nasty","ugly"],
+  anticipation:["soon","tomorrow","waiting","hope","hoping","looking","forward","upcoming","plan","planning"]
+};
+
+const SAMPLES = {
+  positive:"I'm absolutely loving the new update — it's fast, beautiful, and the onboarding was incredibly smooth. Best decision I made this month.",
+  negative:"This was a terrible experience. The app crashed three times, customer support never replied, and I wasted an entire afternoon trying to make it work.",
+  mixed:"The design is gorgeous and the interactions feel really polished, but the app is slow on older phones and a couple of bugs in checkout made me anxious about completing my order."
+};
+
+/* ---------- Analyzer ---------- */
+function tokenize(text){
+  return text.toLowerCase().replace(/[^\w'\s]/g," ").split(/\s+/).filter(Boolean);
+}
+function analyze(text){
+  const tokens = tokenize(text);
+  let score = 0, hits = 0;
+  const contributing = [];
+  for (let i=0;i<tokens.length;i++){
+    const w = tokens[i];
+    if (!(w in LEX)) continue;
+    let v = LEX[w];
+    // booster from previous token
+    const prev = tokens[i-1], prev2 = tokens[i-2];
+    if (prev && prev in BOOSTERS) v *= BOOSTERS[prev];
+    // negation within 2 tokens before
+    if ((prev && NEGATORS.has(prev)) || (prev2 && NEGATORS.has(prev2))) v *= -0.7;
+    score += v; hits++;
+    contributing.push({w, v});
+  }
+  // normalize roughly to [-1,1]
+  const norm = Math.max(-1, Math.min(1, score / Math.sqrt(Math.max(hits,1)*15)));
+  let label = "neutral";
+  if (norm > 0.15) label = "positive";
+  else if (norm < -0.15) label = "negative";
+  const confidence = Math.min(1, Math.abs(norm)*1.2 + Math.min(hits,8)/20);
+
+  // emotions
+  const emoCounts = {};
+  for (const [emo, words] of Object.entries(EMO_LEX)){
+    let c = 0;
+    for (const w of tokens) if (words.includes(w)) c++;
+    if (c) emoCounts[emo] = c;
+  }
+  const emoTotal = Object.values(emoCounts).reduce((a,b)=>a+b,0) || 1;
+  const emotions = Object.entries(emoCounts)
+    .map(([name,c])=>({name, weight: c/emoTotal}))
+    .sort((a,b)=>b.weight-a.weight).slice(0,5);
+
+  // key phrases: top non-stop unigrams + bigrams by frequency, biased to lexicon hits
+  const freq = {};
+  for (const w of tokens){
+    if (STOP.has(w) || w.length<3) continue;
+    freq[w] = (freq[w]||0) + 1 + (w in LEX ? 1.5 : 0);
+  }
+  for (let i=0;i<tokens.length-1;i++){
+    const a=tokens[i], b=tokens[i+1];
+    if (STOP.has(a)||STOP.has(b)||a.length<3||b.length<3) continue;
+    const k = a+" "+b;
+    freq[k] = (freq[k]||0) + 1.2;
+  }
+  const phrases = Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k])=>k);
+
+  // summary
+  const summary = label==="positive"
+    ? `Overall positive tone${hits?` driven by ${hits} affective signal${hits>1?"s":""}`:""}. Confidence ${(confidence*100|0)}%.`
+    : label==="negative"
+    ? `Overall negative tone${hits?` driven by ${hits} affective signal${hits>1?"s":""}`:""}. Confidence ${(confidence*100|0)}%.`
+    : `Largely neutral with limited emotional charge. Confidence ${(confidence*100|0)}%.`;
+
+  return {label, score:norm, confidence, summary, emotions, phrases};
+}
+
+/* ---------- UI ---------- */
+const $ = s => document.querySelector(s);
+const input = $("#input"), count = $("#count"), btn = $("#analyze"), result = $("#result");
+const elLabel = $("#label"), elScore = $("#score"), elBar = $("#bar"),
+      elSummary = $("#summary"), elEmo = $("#emotions"), elPhrases = $("#phrases");
+
+input.addEventListener("input", () => {
+  if (input.value.length > 5000) input.value = input.value.slice(0,5000);
+  count.textContent = `${input.value.length} / 5000`;
+});
+document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => {
+  input.value = SAMPLES[c.dataset.sample]; input.dispatchEvent(new Event("input"));
+}));
+btn.addEventListener("click", run);
+input.addEventListener("keydown", e => { if ((e.metaKey||e.ctrlKey) && e.key==="Enter") run(); });
+
+function run(){
+  const text = input.value.trim();
+  if (!text) return;
+  const r = analyze(text);
+  elLabel.textContent = r.label.charAt(0).toUpperCase()+r.label.slice(1);
+  elLabel.className = "label " + r.label;
+  elScore.textContent = `score ${r.score.toFixed(2)} · confidence ${(r.confidence*100|0)}%`;
+  elSummary.textContent = r.summary;
+  const pct = ((r.score+1)/2)*100;
+  elBar.style.width = pct + "%";
+  elBar.style.background = r.label==="positive" ? "var(--positive)"
+                         : r.label==="negative" ? "var(--negative)" : "var(--accent)";
+  elEmo.innerHTML = r.emotions.length ? r.emotions.map(e=>`
+    <div class="emo"><span class="n">${e.name}</span>
+      <span class="v"><div style="width:${(e.weight*100).toFixed(0)}%"></div></span>
+      <span class="p">${(e.weight*100).toFixed(0)}%</span></div>`).join("")
+    : `<div class="empty">No strong emotional cues.</div>`;
+  elPhrases.innerHTML = r.phrases.length ? r.phrases.map(p=>`<span class="tag">${p}</span>`).join("")
+    : `<div class="empty">No salient phrases.</div>`;
+  result.style.display = "block";
+  requestAnimationFrame(()=> result.classList.add("show"));
+}
+</script>
+</body>
+</html>
